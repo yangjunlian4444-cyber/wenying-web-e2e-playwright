@@ -1,0 +1,16 @@
+[
+  {
+    "amount": "1000",
+    "remark": "测试金额描述",
+    "code": "8888",
+    "expect_result": "申请成功",
+    "img": "credit_success"
+  },
+  {
+    "amount": "1000",
+    "remark": "测试金额描述",
+    "code": "0000",
+    "expect_result": "验证码错误",
+    "img": "credit_code_error"
+  }
+]
