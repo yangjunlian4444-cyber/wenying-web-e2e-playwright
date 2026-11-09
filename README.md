@@ -27,13 +27,17 @@
 │   └── page_base.py          基类：12 类通用操作封装
 ├── pages/                    页面对象层（PO）
 │   ├── page_login.py           登录页：输入手机号/密码、点击登录、获取提示
-│   └── page_credit.py          额度申请页：切换账号、输入金额/备注/验证码、提交、取结果
+│   ├── page_credit.py          额度申请页：切换账号、输入金额/备注/验证码、提交、取结果
+│   └── page_credit_apply.py    额度申请页（新版）：额外解析申请记录表，支持数据级断言
+├── flows/                    业务流层（新增）
+│   └── borrow_flow.py          借款链路：登录 → 切换借款账户 → 申请额度 → 校验记录
 ├── scripts/                  用例层
 │   ├── test_login.py           登录用例（独立编写版）
 │   ├── test_login_ex.py        登录用例（参数化版）
 │   ├── test_credit.py          额度申请用例（独立编写版）
 │   ├── test_credit_ex.py       额度申请用例（fixture 前置登录版）
-│   └── test_credit_ex1.py      额度申请用例（完整参数化版）
+│   ├── test_credit_ex1.py      额度申请用例（完整参数化版）
+│   └── test_borrow_flow.py     借款链路用例（新增）：断言申请记录是否落库
 ├── data/                     测试数据
 │   ├── login_data.json         登录数据（成功 / 密码错误 / 用户不存在）
 │   └── credit_data.json        额度申请数据
@@ -94,6 +98,50 @@ def test_00_credit(self, page, a_login, amount, remark, code, expect_result, img
 全程不写 `sleep`，依赖 Playwright 的自动等待能力（元素可交互、页面加载完成），
 减少因元素未就绪导致的偶发失败。
 
+## 业务链路框架（2026-11 补充）
+
+原有 5 个脚本是跟课程逐步写下来的教学版（手写 → 抽 fixture → 参数化），
+12 条用例去重后其实只有 5 个业务场景，且只覆盖登录、额度申请 2 个模块。
+本次在其之上补了一层「业务流」，让框架从「页面驱动」变成「业务驱动」。
+
+### 分层
+
+```
+scripts（用例）  →  flows（业务流）  →  pages（页面对象）  →  base（原子操作）
+```
+
+新增 `flows/borrow_flow.py`，把「登录 → 切换借款账户 → 申请额度 → 校验申请记录」
+串成一次业务调用，用例只描述业务意图，不再关心中间跳了几个页面。
+
+### 基础设施
+
+| fixture | 作用 |
+|---|---|
+| `pw` | session 级 Playwright 实例（同一线程不能同时存在两个） |
+| `env_check` | 启动前探测被测环境，不可用直接 skip 并说明原因，不再干等 30 秒超时 |
+| `auth_state` | 只登录一次，保存 storage_state，后续用例复用登录态 |
+| `borrow_page` | 带登录态的页面，每条用例独立浏览器，用完即关 |
+
+用例失败时自动截图并挂到 Allure 报告（`pytest_runtest_makereport` 钩子），不用人肉复现。
+
+### 用例分级
+
+| marker | 含义 |
+|---|---|
+| `smoke` | 冒烟，核心链路 |
+| `flow` | 业务链路，跨页面并断言业务数据 |
+| `regression` | 全量回归 |
+| `defect` | 已知缺陷回归，不在流水线执行 |
+
+### 测试过程中确认的系统行为（写用例必须知道）
+
+| 现象 | 对用例设计的影响 |
+|---|---|
+| 申请记录表**固定只显示最近 5 条**，新记录挤掉最旧的 | 不能断言「记录数 +1」，只能断言「首行是本次提交」 |
+| 「详细说明」列会**截断超长文本**（显示为 `正向110923...`） | 不能等值比较，需按可见前缀匹配 |
+| 记录表是 **Angular 异步渲染** | 页面刚加载就取行数会得到 0，必须先等行渲染出来 |
+| 提交成功后状态为「待审核」、通过金额为 0 | 断言要按待审核口径，不能假设额度立即到账 |
+
 ## 环境准备
 
 ```bash
@@ -104,15 +152,27 @@ playwright install chromium
 ## 运行测试
 
 ```bash
-# 运行全部用例
+# 运行全部用例（14 条，无头运行，约 110 秒）
 pytest
 
-# 运行单个模块
-pytest scripts/test_login.py -v
+# 只跑业务链路用例（借款链路，新增）
+pytest scripts/test_borrow_flow.py -v
 
-# 有头模式（可看到浏览器操作过程）
-pytest --headed
+# 只跑冒烟用例（核心链路）
+pytest -m smoke
+
+# 只跑业务链路标记
+pytest -m flow
+
+# 生成报告并查看
+pytest --alluredir=report --clean-alluredir
+allure serve report
 ```
+
+> **浏览器默认无头运行，不会弹出窗口。** 想看浏览器实际操作过程，
+> 把 `config.py` 里的 `HEADLESS` 改成 `False`。
+> （注意：本项目是直接使用 Playwright 同步 API，没有装 `pytest-playwright` 插件，
+> 所以 `pytest --headed` 这种参数是不生效的，只能通过 `HEADLESS` 开关控制。）
 
 ## 生成测试报告
 
@@ -127,5 +187,6 @@ allure serve report
 |------|------|--------|
 | 登录 | 登录成功 / 密码错误 / 用户不存在 | 6（含参数化展开） |
 | 额度申请 | 申请成功 / 验证码错误 | 6（含参数化展开） |
+| 借款链路（新增） | 提交申请落库校验 / 验证码错误不落库 | 2 |
 
-合计 **12 条用例**，覆盖正向流程与异常分支，当前全部通过。
+合计 **14 条用例**，当前全部通过（`14 passed`，无头模式约 110 秒）。

@@ -6,7 +6,7 @@ __pycache__/
 report/
 allure-results/
 allure-report/
-img/*.png
+img/
 
 .idea/
 .vscode/
