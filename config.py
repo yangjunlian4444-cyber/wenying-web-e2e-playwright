@@ -65,3 +65,35 @@ BACK_LOGIN_ERROR_TEXT = "用户名/密码错误"
 
 # 环境可用性探测超时（秒）
 ENV_CHECK_TIMEOUT = 5
+
+# ==========================
+# 投资业务（2026-11 补充）
+# ==========================
+# 标的详情页（hash 路由，切换标的必须 reload 才会重新加载）
+LOAN_DETAIL_PATH = "/common/loan/loaninfoview"
+# 默认使用的标：100 元/份、可投 500 份、需投资密码
+# 选它是因为单价最低，余额 1000 元能覆盖"余额不足"之外的场景
+TARGET_LOAN_ID = "3208"
+TARGET_UNIT_PRICE = 100        # 每份单价（元）
+TARGET_TOTAL_SHARES = 500      # 可投份数
+
+# 投资账户下的页面
+MY_INVEST_PATH = "/loan/tender/mytender"        # 我的投资
+RECOVER_PLAN_PATH = "/loan/recover/index"       # 我的收款计划
+TRANSFER_PATH = "/loan/transfer/mytransfer"     # 债权转让
+ACCOUNT_LOG_PATH = "/finance/accountlog/index"  # 交易记录
+
+# 风险测评
+RISK_RESULT_PATH = "/risk/answer/result"        # 测评结果页
+RISK_QUIZ_PATH = "/risk/answer/record"          # 测评问卷页
+RISK_QUESTION_COUNT = 10                        # 问卷题数（实测）
+
+# 投资年化利率（标的 3208 展示值，用于收益计算断言）
+TARGET_APR = 0.06
+TARGET_PERIOD_MONTHS = 1
+
+# 无投资密码的标（用于验证金额/份数校验，避免被密码环节卡住）
+# 50000 元/份、可投 4 份，账户余额 1000 元 → 「1 份即超余额」，天然覆盖余额不足场景
+LOAN_NO_PWD_ID = "2986"
+LOAN_NO_PWD_UNIT_PRICE = 50000
+LOAN_NO_PWD_SHARES = 4
