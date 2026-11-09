@@ -19,3 +19,4 @@ report_run/
 report_final/
 allure-report/
 allure-report-final/
+report_*/

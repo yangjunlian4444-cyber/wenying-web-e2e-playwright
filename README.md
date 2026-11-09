@@ -16,7 +16,8 @@
 | 语言 | Python 3.10+ |
 | 自动化工具 | Playwright（同步 API） |
 | 设计模式 | PO（Page Object） |
-| 测试框架 | pytest（fixture / 参数化） |
+| 测试框架 | pytest（fixture / 参数化 / marker 分级） |
+| 并发与稳定性 | pytest-xdist（多进程并行）· pytest-rerunfailures（超时重试） |
 | 报告 | Allure |
 | 测试数据 | JSON + Faker 随机数据 |
 
@@ -200,8 +201,14 @@ playwright install chromium
 ## 运行测试
 
 ```bash
-# 运行全部用例（12 条，无头运行，约 4 分钟）
+# 串行运行全部用例（12 条，无头，实测 3 分 13 秒）
 pytest
+
+# 并行运行（4 进程，实测 1 分 58 秒，较串行快约 39%）
+pytest -n 4
+
+# 失败重试（UI 自动化偶发抖动治理，只对超时类失败重试 1 次）
+pytest --reruns 1 --reruns-delay 2 --only-rerun TimeoutError
 
 # 只跑业务链路用例（借款链路）
 pytest scripts/test_borrow_flow.py -v
@@ -222,6 +229,19 @@ pytest -m flow
 pytest --alluredir=report --clean-alluredir
 allure serve report
 ```
+
+### 并行与重试说明
+
+| 场景 | 建议参数 | 理由 |
+|---|---|---|
+| 本地调试 | 不加参数（串行） | 失败原因看得清，不被并行日志打散 |
+| 提交前回归 / CI | `-n 4` | 12 条 118 秒，用例涨到上百条时仍是分钟级 |
+| 流水线无人值守 | `-n 4 --reruns 1 --reruns-delay 2 --only-rerun TimeoutError` | 只对超时重试，断言失败不重试，避免把真 Bug 掩盖成 flaky |
+
+并行的前提是**用例之间没有共享状态**：登录态 `auth_state` 是内存里的 dict（不是共享文件），
+每个用例各自启动独立浏览器 context；注册用例用 Faker 生成随机手机号，
+审核用例按记录 ID 定位自己造的数据，所以多进程并发不会互相踩数据。
+
 
 > **浏览器默认无头运行，不会弹出窗口。** 想看浏览器实际操作过程，
 > 把 `config.py` 里的 `HEADLESS` 改成 `False`。
