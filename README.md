@@ -52,6 +52,9 @@
 │   └── login_data.json         登录数据（成功 / 密码错误 / 用户不存在）
 ├── utils/
 │   └── tools.py                日志封装 GetLog、JSON 读取 read_json
+├── docs/
+│   ├── 缺陷报告.md              3 个已确认缺陷的完整缺陷单
+│   └── images/                 缺陷复现截图
 ├── img/                      用例执行截图
 ├── report/                   Allure 原始结果
 ├── config.py                 环境配置（前台/后台地址、测试账号、验证码、路径）
@@ -320,6 +323,9 @@ allure serve report
 | 并行 `-n 2 --dist loadgroup` | 15 passed + 3 xfailed | 147.36 秒（2 分 27 秒，快 43%） |
 
 ## 已确认缺陷（3 条，用 xfail 标记）
+
+> 完整缺陷单（含复现步骤、期望/实际结果、影响评估、修复建议、复现截图）见
+> **[docs/缺陷报告.md](docs/缺陷报告.md)**，截图在 `docs/images/`。
 
 金额校验用例按「等价类 + 边界值」设计时，实测发现 3 个线上问题。这三条用例断言的是**期望行为**，
 当前系统不满足，标 `xfail(strict=True)` + `defect`：
