@@ -14,6 +14,7 @@ from flows.account_flow import AccountFlow
 
 @allure.epic("稳盈理财平台")
 @allure.feature("开通资金托管")
+@pytest.mark.xdist_group("signup")
 class TestOpenAccount:
     """开通资金托管"""
 

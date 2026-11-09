@@ -20,3 +20,5 @@ report_final/
 allure-report/
 allure-report-final/
 report_*/
+report_ci/
+allure-report-ci/

@@ -54,11 +54,13 @@ class TestBorrowCreditFlow:
             after = flow.reload_records()
             assert after, "申请记录表为空，未取到任何记录"
 
-            # 记录表按时间倒序，且只展示最近 5 条：新记录必定排在首行
-            assert display_matches(after[0]["详细说明"], remark), \
-                f"最新一条记录应为本次提交（「{remark}」），实际首行为「{after[0]['详细说明']}」"
+            # 按唯一备注定位，而不是断言「首行」：
+            # 并行执行时其他进程也在提交申请，而记录表只显示最近 5 条，
+            # 首行随时可能被别人挤掉，用位置断言在并发下必然误报。
+            record = flow.credit_page.find_record(remark)
+            assert record is not None, \
+                f"未找到本次提交的记录（「{remark}」），申请未落库或已被挤出最近 5 条"
 
-            record = after[0]
             assert record["申请时间"] >= before_latest or before_latest == "无记录", \
                 "新记录的时间应晚于提交前的最后一条"
 

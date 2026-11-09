@@ -26,6 +26,7 @@ def parse_amount(text):
 
 @allure.epic("稳盈理财平台")
 @allure.feature("业务闭环")
+@pytest.mark.xdist_group("signup")
 class TestLoanCreditE2E:
     """借款额度全链路"""
 

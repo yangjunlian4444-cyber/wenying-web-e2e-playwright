@@ -13,6 +13,7 @@ from flows.account_flow import AccountFlow
 
 @allure.epic("稳盈理财平台")
 @allure.feature("用户注册")
+@pytest.mark.xdist_group("signup")
 class TestRegister:
     """前台注册"""
 
