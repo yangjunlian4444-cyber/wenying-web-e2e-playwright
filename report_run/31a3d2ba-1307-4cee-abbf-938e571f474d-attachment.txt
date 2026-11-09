@@ -1,0 +1,1 @@
+INFO     root:test_credit_ex1.py:21 额度申请结果：提交申请成功

@@ -1,0 +1,1 @@
+INFO     root:test_credit.py:25 额度申请结果：提交申请成功

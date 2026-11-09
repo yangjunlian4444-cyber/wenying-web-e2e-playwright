@@ -1,0 +1,3 @@
+INFO     root:borrow_flow.py:51 已切换到借款账户视角
+INFO     root:borrow_flow.py:62 已进入额度申请页：http://121.43.169.97:8081/loan/amount/index
+INFO     root:borrow_flow.py:77 提交额度申请 amount=1000 remark=正向005731 → 提交申请成功
