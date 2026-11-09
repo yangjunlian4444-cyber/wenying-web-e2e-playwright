@@ -1,1 +1,0 @@
-INFO     root:test_credit.py:46 额度申请结果：验证码错误

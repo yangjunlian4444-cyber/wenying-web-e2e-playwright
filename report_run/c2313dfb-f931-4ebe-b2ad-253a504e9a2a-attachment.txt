@@ -1,1 +1,0 @@
-INFO     root:test_credit_ex.py:33 额度申请结果：验证码错误
