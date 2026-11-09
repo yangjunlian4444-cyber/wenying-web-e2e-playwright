@@ -107,6 +107,49 @@ def borrow_page(pw, auth_state):
     browser.close()
 
 
+@pytest.fixture()
+def fresh_context(pw):
+    """
+    干净浏览器上下文（不带任何登录态）
+
+    注册、开通托管、后台登录这些用例都要求"未登录"的起点；
+    前台(8081)和后台(8082)共用同一个 context 也没问题，因为是不同站点，
+    cookie 互不影响，还省一次启动浏览器的开销。
+    """
+    browser = pw.chromium.launch(headless=HEADLESS)
+    if HEADLESS:
+        context = browser.new_context(viewport={"width": 1920, "height": 1080})
+    else:
+        context = browser.new_context(no_viewport=True)
+    yield context
+    browser.close()
+
+
+@pytest.fixture()
+def front_page(fresh_context):
+    """前台页面（8081），未登录"""
+    return fresh_context.new_page()
+
+
+@pytest.fixture()
+def back_page(pw):
+    """
+    后台页面（8082），未登录
+
+    必须用**独立的 context**：8081 与 8082 是同一个域名、不同端口，
+    而浏览器 cookie 不区分端口，共用 context 时前后台会话会互相覆盖，
+    后台登录会在跳转后被弹回登录页（表现为「URL 变了但页面还是登录页」）。
+    """
+    browser = pw.chromium.launch(headless=HEADLESS)
+    if HEADLESS:
+        context = browser.new_context(viewport={"width": 1920, "height": 1080})
+    else:
+        context = browser.new_context(no_viewport=True)
+    page = context.new_page()
+    yield page
+    browser.close()
+
+
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
 def pytest_runtest_makereport(item, call):
     """用例失败时自动截图，并挂到 Allure 报告，省去人肉复现"""
@@ -115,7 +158,10 @@ def pytest_runtest_makereport(item, call):
     if report.when != "call" or not report.failed:
         return
 
-    page = item.funcargs.get("borrow_page") or item.funcargs.get("page")
+    page = (item.funcargs.get("borrow_page")
+            or item.funcargs.get("front_page")
+            or item.funcargs.get("back_page")
+            or item.funcargs.get("page"))
     if page is None:
         return
     try:

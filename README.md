@@ -28,16 +28,27 @@
 ├── pages/                    页面对象层（PO）
 │   ├── page_login.py           登录页：输入手机号/密码、点击登录、获取提示
 │   ├── page_credit.py          额度申请页：切换账号、输入金额/备注/验证码、提交、取结果
-│   └── page_credit_apply.py    额度申请页（新版）：额外解析申请记录表，支持数据级断言
-├── flows/                    业务流层（新增）
-│   └── borrow_flow.py          借款链路：登录 → 切换借款账户 → 申请额度 → 校验记录
+│   ├── page_credit_apply.py    额度申请页（新版）：额外解析申请记录表，支持数据级断言
+│   ├── page_register.py        注册页：填表 / 获取短信码 / 捕获失败浮层
+│   ├── page_open_account.py    开通资金托管：实名提交 + 跳第三方窗口
+│   ├── page_back_login.py      后台登录页（8082）
+│   └── page_back_credit_review.py  后台额度审核 / 申请记录（双层 iframe）
+├── flows/                    业务流层
+│   ├── borrow_flow.py          借款链路：登录 → 切换借款账户 → 申请额度 → 校验记录
+│   ├── account_flow.py         账号链路：注册 → 开通托管（自带造数）
+│   └── review_flow.py          审核链路：后台登录 → 审核通过 → 记录核对
 ├── scripts/                  用例层
 │   ├── test_login.py           登录用例（独立编写版）
 │   ├── test_login_ex.py        登录用例（参数化版）
 │   ├── test_credit.py          额度申请用例（独立编写版）
 │   ├── test_credit_ex.py       额度申请用例（fixture 前置登录版）
 │   ├── test_credit_ex1.py      额度申请用例（完整参数化版）
-│   └── test_borrow_flow.py     借款链路用例（新增）：断言申请记录是否落库
+│   ├── test_borrow_flow.py     借款链路用例：断言申请记录是否落库
+│   ├── test_register.py        注册用例：成功 / 已注册被拦截
+│   ├── test_open_account.py    开通托管用例
+│   ├── test_back_login.py      后台登录用例：成功 / 密码错误
+│   ├── test_credit_review.py   后台审核用例：审核通过并核对记录
+│   └── test_e2e_loan.py        端到端闭环：注册到审核通过，前台核对
 ├── data/                     测试数据
 │   ├── login_data.json         登录数据（成功 / 密码错误 / 用户不存在）
 │   └── credit_data.json        额度申请数据
@@ -45,8 +56,8 @@
 │   └── tools.py                日志封装 GetLog、JSON 读取 read_json
 ├── img/                      用例执行截图
 ├── report/                   Allure 原始结果
-├── config.py                 环境配置（前台/后台地址、测试账号、Faker 数据）
-├── conftest.py               fixture：浏览器生命周期、登录前置
+├── config.py                 环境配置（前台/后台地址、测试账号、验证码、路径）
+├── conftest.py               fixture：浏览器生命周期、登录态、前后台页面
 ├── pytest.ini                pytest 配置
 └── requirements.txt          依赖清单
 ```
@@ -141,6 +152,37 @@ scripts（用例）  →  flows（业务流）  →  pages（页面对象）  �
 | 「详细说明」列会**截断超长文本**（显示为 `正向110923...`） | 不能等值比较，需按可见前缀匹配 |
 | 记录表是 **Angular 异步渲染** | 页面刚加载就取行数会得到 0，必须先等行渲染出来 |
 | 提交成功后状态为「待审核」、通过金额为 0 | 断言要按待审核口径，不能假设额度立即到账 |
+| 注册失败提示浮层**只显示约 0.8 秒** | 固定 sleep 去抓必然时好时坏，需快速轮询 + 接口返回兜底 |
+| 后台审核弹窗的 iframe 名字**每次递增**（xubox_iframe1/2/3…） | 不能按固定名字找弹窗，只能按 URL 含 `/loan/amount/verify` 识别 |
+| 后台「审核」按钮要求**先勾选记录**，且单选框是 `display:none` | 未勾选时点了毫无反应；点行才能选中 |
+| 后台父级菜单是**点击切换**，重复点会把子菜单收起 | 点子菜单前要先判断其是否已可见 |
+| 8081 与 8082 属同一域名不同端口，**cookie 不区分端口** | 前后台必须用独立浏览器 context，否则会话互相覆盖、后台登录被弹回 |
+| 同一审核状态，后台列表显示「通过」，前台记录表显示**「审核通过」** | 两端断言文案要分别写，不能复用同一个期望值 |
+| 开户页输入框**只有 name 没有 id**（`input[name=card_id]`） | 用 `#card_id` 会找不到元素 |
+| 「立即开通」是**弹出新窗口**打开第三方托管平台 | 必须用 `expect_popup` 接住，不能等页面跳转 |
+| 后台审核**偶发「提交了但没生效」**（弹窗关闭、列表刷新，记录仍是待审核） | 不能假设点一次就一定成功：提交后要回列表复查，未生效则重试 |
+
+## 业务覆盖扩展（2026-11 第二轮）
+
+在业务流层之上，把 Selenium 版脚本覆盖的业务全部用 Playwright 重做了一遍，
+并补上 Selenium 版没有的跨端闭环。新增页面对象：
+
+| 文件 | 对应页面 |
+|---|---|
+| `pages/page_register.py` | 前台注册 `/common/member/reg` |
+| `pages/page_open_account.py` | 开通资金托管 `/trust/public/reg`（含跳第三方窗口） |
+| `pages/page_back_login.py` | 后台登录 `:8082` |
+| `pages/page_back_credit_review.py` | 后台额度审核 / 额度申请记录（含双层 iframe） |
+
+新增业务流：
+
+| 文件 | 覆盖的业务 |
+|---|---|
+| `flows/account_flow.py` | 注册 → 开通托管（自带手机号/身份证造数） |
+| `flows/review_flow.py` | 后台登录 → 审核通过 → 回记录页核对 |
+
+新增基础设施 fixture：`fresh_context` / `front_page` / `back_page`。
+其中 `back_page` 刻意使用**独立 context**，原因见上表最后几条。
 
 ## 环境准备
 
@@ -152,11 +194,17 @@ playwright install chromium
 ## 运行测试
 
 ```bash
-# 运行全部用例（14 条，无头运行，约 110 秒）
+# 运行全部用例（21 条，无头运行，约 4.5 分钟）
 pytest
 
-# 只跑业务链路用例（借款链路，新增）
+# 只跑业务链路用例（借款链路）
 pytest scripts/test_borrow_flow.py -v
+
+# 端到端闭环（注册 → 开户 → 申请 → 后台审核 → 前台核对，约 50 秒）
+pytest scripts/test_e2e_loan.py -v
+
+# 只跑后台相关（登录 + 审核）
+pytest scripts/test_back_login.py scripts/test_credit_review.py -v
 
 # 只跑冒烟用例（核心链路）
 pytest -m smoke
@@ -187,6 +235,14 @@ allure serve report
 |------|------|--------|
 | 登录 | 登录成功 / 密码错误 / 用户不存在 | 6（含参数化展开） |
 | 额度申请 | 申请成功 / 验证码错误 | 6（含参数化展开） |
-| 借款链路（新增） | 提交申请落库校验 / 验证码错误不落库 | 2 |
+| 借款链路 | 提交申请落库校验 / 验证码错误不落库 | 2 |
+| 用户注册 | 新手机号注册成功 / 已注册手机号被拦截 | 2 |
+| 开通资金托管 | 开户成功 + 个人中心入口消失 | 1 |
+| 后台登录 | 管理员登录成功 / 密码错误被拒 | 2 |
+| 后台额度审核 | 审核通过 + 记录状态与通过金额落库 | 1 |
+| 端到端闭环 | 注册 → 开户 → 申请 → 审核 → 前台核对 | 1 |
 
-合计 **14 条用例**，当前全部通过（`14 passed`，无头模式约 110 秒）。
+合计 **21 条用例**，当前全部通过（`21 passed`，无头模式约 4 分 24 秒）。
+
+> 说明：后台审核用例的待审核数据由用例自己造（注册新号 → 开户 → 申请额度），
+> 不依赖环境里是否恰好有存量数据，所以可以重复执行。
