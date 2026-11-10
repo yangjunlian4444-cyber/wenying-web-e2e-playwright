@@ -11,7 +11,7 @@ pipeline {
     parameters {
         choice(name: 'SUITE', choices: ['smoke', 'flow', 'all'], description: '用例范围：冒烟 / 业务链路 / 全量')
         string(name: 'WORKERS', defaultValue: '2', description: '并行进程数（被测环境实测 2 最稳，4 会压垮服务）')
-        booleanParam(name: 'EXCLUDE_DEFECT', defaultValue: true, description: '排除已确认缺陷用例（3 条 xfail）')
+        booleanParam(name: 'EXCLUDE_DEFECT', defaultValue: true, description: '排除已确认缺陷用例（9 条 xfail，对应 8 个缺陷）')
     }
 
     environment {
