@@ -378,6 +378,19 @@ allure serve report
 
 ## 持续集成（Jenkins）
 
+本机 Jenkins（2.568.3，端口 8099）已实测接入，两种方式都跑通，构建记录可在任务页翻查：
+
+| 任务 | 类型 | 构建 | 实测结果 |
+|---|---|---|---|
+| `ui_automation_playwright` | FreeStyle，直接执行 pytest + Allure 插件 | `#1` | **SUCCESS** — `22 passed, 9 xfailed in 512.23s`，Allure 报告已归档 |
+| `ui_automation_pipeline` | Declarative Pipeline，读本仓库 `Jenkinsfile` | `#1` → `#2` | `#1` **FAILURE**（见下文「踩到的坑」）→ `#2` **SUCCESS** — `22 passed in 227.05s` |
+
+两条记录口径不同，别混着看：
+
+- FreeStyle 跑**全量 31 条**，9 条 `xfailed` 是已确认缺陷的回归用例，期待失败不算失败；
+- Pipeline 按 `EXCLUDE_DEFECT=true` **排除这 9 条**，所以是 22 条全绿；
+- `-n 2` 并行把耗时从 8 分 32 秒压到 **3 分 47 秒**（-56%）。
+
 `Jenkinsfile` 是 Declarative Pipeline，按「先探活、再执行、失败也留证据」的顺序编排：
 
 | Stage | 做什么 | 为什么这么设计 |
@@ -393,15 +406,47 @@ allure serve report
 |---|---|---|
 | `SUITE` | `all` | `smoke` 只跑冒烟（3 分钟内）、`flow` 只跑业务链路、`all` 全量 |
 | `WORKERS` | `2` | 并行进程数；这台环境实测 2 最稳，4 会压垮服务 |
-| `EXCLUDE_DEFECT` | `true` | 排除 3 条已确认缺陷用例，避免已知问题卡住构建 |
+| `EXCLUDE_DEFECT` | `true` | 排除 9 条已确认缺陷用例（对应 8 个缺陷），避免已知问题卡住构建 |
 
-接入步骤：
+### 接入时踩到的坑（真实记录，不是事后补的）
 
-1. 启动 Jenkins（Windows 服务方式，端口 8099）；
+Pipeline 第一次构建直接红了，`ERROR: script returned exit code 5`。排查下来不是环境问题，是脚本自己写错：
+
+```groovy
+// 原写法
+markExpr = '-m "smoke" and not defect'
+// 拼出来是： -m "smoke" and not defect
+// cmd 按空格切片成 4 个参数：-m / smoke / and / not / defect
+// pytest 只把 smoke 当表达式，其余三个被当成 testpath，最后 0 条用例 → exit 5
+```
+
+由此暴露两个连带问题：
+
+1. **`EXCLUDE_DEFECT` 从来没生效过**——`and not defect` 压根没进到 pytest，所以这个开关一直是摆设；
+2. **`choice` 参数的默认值是列表第一项**，原来把 `smoke` 写在最前，意味着默认跑冒烟；而冒烟当时没配 marker，空跑必然 exit 5，等于这个选项从加进去那天就是坏的。
+
+修法是表达式整体加引号，并把 `all` 提到第一位：
+
+```groovy
+if (params.EXCLUDE_DEFECT) { m = m ? "${m} and not defect" : 'not defect' }
+def markExpr = m ? "-m \"${m}\"" : ''
+```
+
+改完重跑：`22 passed in 227.05s`，SUCCESS。
+
+### 接入步骤（换机器时照做）
+
+1. 启动 Jenkins（端口 8099）。数据目录在 `C:\ProgramData\Jenkins\.jenkins`，
+   **该目录下的配置文件属于服务账户，普通用户只能读不能覆盖**，直接 `java -jar` 会报
+   `AccessDeniedException` 并以 `BootFailure` 退出，必须提权运行；
 2. 新建 **Pipeline** 任务 → Pipeline script from SCM → 填本仓库地址 → Script Path 填 `Jenkinsfile`；
 3. 确保节点上 `D:\python\python.exe` 与 allure 命令行可用（路径在 `Jenkinsfile` 的 `environment` 段，
    换机器改这两行即可）；
 4. 构建后在任务页看「Allure 测试报告」（需 HTML Publisher 插件；未安装时构建标记为 UNSTABLE，不会失败）。
+
+> 用 Pipeline 方式时注意：Jenkins 以 `LocalSystem` 跑服务时 `USERPROFILE` 指向
+> `C:\Windows\system32\config\systemprofile`，Playwright 找不到装在用户目录下的浏览器。
+> 本次构建是以登录用户身份启动的，所以能直接复用 `%LOCALAPPDATA%\ms-playwright`。
 
 ## 用例覆盖
 
