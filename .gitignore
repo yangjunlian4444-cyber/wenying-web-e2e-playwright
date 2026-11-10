@@ -3,10 +3,18 @@ __pycache__/
 *$py.class
 
 .pytest_cache/
+
+# 执行产物（报告、失败截图、日志）
 report/
+report_*/
+report_ci/
 allure-results/
 allure-report/
+allure-report-*/
 img/
+
+# 历史产物归档，只留本地不提交
+_archive/
 
 .idea/
 .vscode/
@@ -15,10 +23,3 @@ img/
 .env
 *.log
 .DS_Store
-report_run/
-report_final/
-allure-report/
-allure-report-final/
-report_*/
-report_ci/
-allure-report-ci/
