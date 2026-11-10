@@ -34,6 +34,7 @@ class LoanDetailPage(BasePage):
     """标的详情页（含认购弹窗）"""
 
     pay_shares = "input.tender-sub"          # 详情页右侧的投标按钮（普通标/流转标两套）
+    amount_input = "input.tz-cash"           # 详情页右侧「投资金额」输入框（不设密码的标）
     summary_balance = "账户余额"
 
     def __init__(self, page):
@@ -73,6 +74,21 @@ class LoanDetailPage(BasePage):
         self.page.wait_for_timeout(1500)
         return self
 
+    def open_any(self, loan_id):
+        """打开标的详情，但不要求出现「确认投标」按钮
+
+        满标/放款后的标的，右侧按钮会变成灰色的「满标待审」，
+        此时 open() 会一直等不到 tender-sub；但余额、待投金额这些数据仍要能读，
+        所以另留一个宽松入口给「投标后复查」用。
+        """
+        self.page.goto(f"{BASE_URL}{LOAN_DETAIL_PATH}#?id={loan_id}",
+                       wait_until="domcontentloaded")
+        self.page.reload(wait_until="domcontentloaded")
+        self.page.locator("text=投资总额").first.wait_for(
+            state="visible", timeout=30000)
+        self.page.wait_for_timeout(1500)
+        return self
+
     # ---------- 详情页数据 ----------
     @property
     def body_text(self):
@@ -106,6 +122,38 @@ class LoanDetailPage(BasePage):
         """账户余额（元）"""
         m = re.search(r"账户余额\s*([\d,]+(?:\.\d+)?)\s*元", self.body_text)
         return parse_amount(m.group(1)) if m else None
+
+    def wait_amount(self):
+        """待投金额（元）：页面右侧「可投金额 100.00元」"""
+        m = re.search(r"可投金额\s*([\d,]+(?:\.\d+)?)\s*元", self.body_text)
+        return parse_amount(m.group(1)) if m else None
+
+    # ---------- 按金额投标（不设投资密码的标走这条路径）----------
+    def fill_amount(self, amount):
+        """填投标金额（详情页右侧 input.tz-cash）
+
+        和份数输入框一样，Angular 要收到 input 事件才更新模型，
+        所以必须真实输入，不能用 fill 之后直接读 value 判断成败。
+        """
+        box = self.page.locator(self.amount_input)
+        box.click()
+        box.press("Control+a")
+        box.press("Delete")
+        if str(amount) != "":
+            box.type(str(amount), delay=60)
+        self.page.wait_for_timeout(600)
+        return box.input_value()
+
+    def submit_tender(self, frame, wait=6000):
+        """弹窗内点「马上投标」
+
+        注意：提交成功后这层 xubox iframe 不会立刻销毁（系统只是把外层关了，
+        frame 还挂在 page.frames 里），所以**不能**用「弹窗是否还在」判断成败，
+        成交与否一律以账户余额和待投金额为准。
+        """
+        frame.locator("#tender_new_submit").click()
+        self.page.wait_for_timeout(wait)
+        return True
 
     def invest_record_count(self):
         """详情页「投资记录N」"""

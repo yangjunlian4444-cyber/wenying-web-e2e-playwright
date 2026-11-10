@@ -97,3 +97,23 @@ TARGET_PERIOD_MONTHS = 1
 LOAN_NO_PWD_ID = "2986"
 LOAN_NO_PWD_UNIT_PRICE = 50000
 LOAN_NO_PWD_SHARES = 4
+
+# ==========================
+# 跨端全链路：后台发标 → 初审 → 前台投标 → 满标待审
+# ==========================
+# 后台各环节的列表地址（菜单点进去后 iframe 里的真实 URL）
+BACK_LOAN_PUBLISH_PATH = "/loan/loan/add"        # 所有借款 → 发布借款
+BACK_FIRST_REVIEW_PATH = "/loan/verify/list"     # 初审管理 → 初审标
+BACK_FULL_REVIEW_PATH = "/loan/full/list"        # 满标管理 → 满标待审
+BACK_TENDER_LIST_PATH = "/loan/tender/list"      # 借贷记录 → 投资信息
+
+# 发标用的借款人：和投资人（USER_A）必须是两个账号，
+# 否则前台会以「不能投自己的标」拒绝（实测业务规则）
+CHAIN_BORROWER = "19999999991"
+CHAIN_BORROW_AMOUNT = 100       # 借款总额（元）：系统下限 100 元，投 1 笔即可满标
+CHAIN_TENDER_UNIT = 100         # 最低投标金额（元）：1「份」= 100 元
+CHAIN_APR = 6                   # 年利率（%），范围 3%-10%
+CHAIN_PERIOD = "1个月"
+CHAIN_VALIDATE = "3天"          # 等标期限
+CHAIN_TENDER_AMOUNT = 100       # 前台实际投标金额（元）
+CHAIN_REVIEW_TAG = "UI自动化"    # 初审「标签」是必填项（界面没有任何红星提示）
