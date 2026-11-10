@@ -9,7 +9,7 @@ pipeline {
     }
 
     parameters {
-        choice(name: 'SUITE', choices: ['smoke', 'flow', 'all'], description: '用例范围：冒烟 / 业务链路 / 全量')
+        choice(name: 'SUITE', choices: ['all', 'smoke', 'flow'], description: '用例范围：全量 / 冒烟（3 分钟内）/ 业务链路')
         string(name: 'WORKERS', defaultValue: '2', description: '并行进程数（被测环境实测 2 最稳，4 会压垮服务）')
         booleanParam(name: 'EXCLUDE_DEFECT', defaultValue: true, description: '排除已确认缺陷用例（9 条 xfail，对应 8 个缺陷）')
     }
@@ -46,14 +46,17 @@ pipeline {
         stage('执行自动化用例') {
             steps {
                 script {
-                    def markExpr = ''
-                    if (params.SUITE == 'smoke') { markExpr = '-m "smoke"' }
-                    else if (params.SUITE == 'flow') { markExpr = '-m "flow"' }
-                    if (params.EXCLUDE_DEFECT) {
-                        markExpr = markExpr ? markExpr + ' and not defect' : '-m "not defect"'
-                    }
+                    // 注意：-m 的整个表达式必须被同一对引号包住。
+                    // 写成 -m "smoke" and not defect 时，cmd 会把后半句拆成
+                    // and / not / defect 三个独立参数，pytest 只认 smoke，
+                    // 其余被当成 testpath，最后一条用例都收集不到（exit code 5）。
+                    def m = ''
+                    if (params.SUITE == 'smoke') { m = 'smoke' }
+                    else if (params.SUITE == 'flow') { m = 'flow' }
+                    if (params.EXCLUDE_DEFECT) { m = m ? "${m} and not defect" : 'not defect' }
+                    def markExpr = m ? "-m \"${m}\"" : ''
 
-                    def args = "-o addopts=\"-s --alluredir=${env.RESULTS}\" " +
+                    def args = "-o addopts=\"-s --alluredir=${env.RESULTS} --clean-alluredir\" " +
                                "-n ${params.WORKERS} --dist loadgroup " +
                                "--reruns 1 --reruns-delay 2 --only-rerun TimeoutError " +
                                markExpr
